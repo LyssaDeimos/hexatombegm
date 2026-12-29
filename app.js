@@ -1910,6 +1910,36 @@
     `;
   }
 
+  // ==================== VIEW 7: LIVROS (PDF) ====================
+  const LIVROS = [
+    { id: "op", titulo: "Ordem Paranormal RPG", sub: "Livro de Regras v1.3", arquivo: "ordem-paranormal-rpg-v1-3-lyfxjj.pdf" },
+    { id: "as2", titulo: "Arquivos Secretos 2", sub: "Suplemento", arquivo: "Arquivos Secretos 2.pdf" },
+    { id: "as3", titulo: "Arquivos Secretos 3", sub: "Suplemento", arquivo: "Arquivos Secretos 3.pdf" },
+  ];
+  function livroUrl(l) { return "pdf/" + encodeURIComponent(l.arquivo); }
+  function renderLivrosView() {
+    const sel = LIVROS.find((l) => l.id === ui.livroId) || LIVROS[0];
+    const url = livroUrl(sel);
+    return `
+      <div class="books-layout">
+        <div class="books-list">
+          ${LIVROS.map((l) => `
+            <button class="book-card ${l.id === sel.id ? "active" : ""}" data-book="${l.id}">
+              <strong>${l.titulo}</strong><span class="small muted">${l.sub}</span>
+            </button>`).join("")}
+        </div>
+        <div class="books-reader">
+          <div class="books-toolbar">
+            <strong>${sel.titulo}</strong>
+            <span style="flex:1"></span>
+            <a class="btn btn-secondary btn-sm" href="${url}" target="_blank" rel="noopener">Abrir em nova aba</a>
+            <a class="btn btn-secondary btn-sm" href="${url}" download>Baixar</a>
+          </div>
+          <iframe class="books-frame" title="${sel.titulo}" src="${url}#view=FitH"></iframe>
+        </div>
+      </div>`;
+  }
+
   // ==================== MAIN RENDER & EVENT BINDING ====================
   function renderMain() {
     const main = document.getElementById("main-content");
@@ -1919,6 +1949,7 @@
     else if (ui.view === "lugares") main.innerHTML = renderLugaresView();
     else if (ui.view === "combate") main.innerHTML = renderCombateView();
     else if (ui.view === "grimorio") main.innerHTML = renderGrimorioView();
+    else if (ui.view === "livros") main.innerHTML = renderLivrosView();
     bindViewEvents();
   }
 
@@ -1932,6 +1963,7 @@
   }
 
   function bindViewEvents() {
+    document.querySelectorAll("[data-book]").forEach((b) => b.addEventListener("click", () => { ui.livroId = b.dataset.book; renderMain(); }));
     // Generic roll buttons across views
     document.querySelectorAll("[data-roll-op]").forEach((btn) => {
       btn.addEventListener("click", () => {
