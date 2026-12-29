@@ -1910,34 +1910,425 @@
     `;
   }
 
-  // ==================== VIEW 7: LIVROS (PDF) ====================
-  const LIVROS = [
-    { id: "op", titulo: "Ordem Paranormal RPG", sub: "Livro de Regras v1.3", arquivo: "ordem-paranormal-rpg-v1-3-lyfxjj.pdf" },
-    { id: "as2", titulo: "Arquivos Secretos 2", sub: "Suplemento", arquivo: "Arquivos Secretos 2.pdf" },
-    { id: "as3", titulo: "Arquivos Secretos 3", sub: "Suplemento", arquivo: "Arquivos Secretos 3.pdf" },
-  ];
-  function livroUrl(l) { return "pdf/" + encodeURIComponent(l.arquivo); }
-  function renderLivrosView() {
-    const sel = LIVROS.find((l) => l.id === ui.livroId) || LIVROS[0];
-    const url = livroUrl(sel);
-    return `
-      <div class="books-layout">
-        <div class="books-list">
-          ${LIVROS.map((l) => `
-            <button class="book-card ${l.id === sel.id ? "active" : ""}" data-book="${l.id}">
-              <strong>${l.titulo}</strong><span class="small muted">${l.sub}</span>
-            </button>`).join("")}
-        </div>
-        <div class="books-reader">
-          <div class="books-toolbar">
-            <strong>${sel.titulo}</strong>
-            <span style="flex:1"></span>
-            <a class="btn btn-secondary btn-sm" href="${url}" target="_blank" rel="noopener">Abrir em nova aba</a>
-            <a class="btn btn-secondary btn-sm" href="${url}" download>Baixar</a>
+  // ==================== VIEW 7: LIVROS (LEITOR DE PÁGINAS) ====================
+  const BOOKS_STORAGE_KEY = "hexatombe_books_state_v1";
+
+  function getBooksCatalog() {
+    if (Array.isArray(window.HEXATOMBE_BOOKS) && window.HEXATOMBE_BOOKS.length) {
+      return window.HEXATOMBE_BOOKS;
+    }
+    return [
+      { id: "op", titulo: "Ordem Paranormal RPG", sub: "Livro de Regras v1.3", pages: 332, widePages: [], toc: [] },
+      { id: "as2", titulo: "Arquivos Secretos 2", sub: "O Hexatombe & Os Mascarados", pages: 108, widePages: [], toc: [] },
+      { id: "as3", titulo: "Arquivos Secretos 3", sub: "PSIKOLERA & Tabela de VD", pages: 142, widePages: [], toc: [] }
+    ];
+  }
+
+  function loadBookState() {
+    const def = {
+      bookId: "op",
+      pagesByBook: { op: 1, as2: 1, as3: 1 },
+      mode: "single",
+      zoom: 100,
+      tocOpen: true,
+      tocFilter: ""
+    };
+    try {
+      const raw = localStorage.getItem(BOOKS_STORAGE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      return {
+        ...def,
+        ...parsed,
+        pagesByBook: { ...def.pagesByBook, ...(parsed.pagesByBook || {}) },
+        tocFilter: ""
+      };
+    } catch {
+      return def;
+    }
+  }
+
+  let bookState = loadBookState();
+
+  function saveBookState() {
+    try {
+      localStorage.setItem(BOOKS_STORAGE_KEY, JSON.stringify({
+        bookId: bookState.bookId,
+        pagesByBook: bookState.pagesByBook,
+        mode: bookState.mode,
+        zoom: bookState.zoom,
+        tocOpen: bookState.tocOpen
+      }));
+    } catch {}
+  }
+
+  function escHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getSelectedBook() {
+    const list = getBooksCatalog();
+    return list.find((b) => b.id === bookState.bookId) || list[0];
+  }
+
+  function getCurrentBookPage(book) {
+    const p = parseInt(bookState.pagesByBook[book.id] || 1, 10);
+    return Math.max(1, Math.min(book.pages, isNaN(p) ? 1 : p));
+  }
+
+  function bookPagePath(bookId, pageNum) {
+    return `books/${bookId}/p${String(pageNum).padStart(4, "0")}.webp`;
+  }
+
+  function preloadBookPages(book, page) {
+    [page - 1, page + 1, page + 2].forEach((p) => {
+      if (p >= 1 && p <= book.pages) {
+        const img = new Image();
+        img.src = bookPagePath(book.id, p);
+      }
+    });
+  }
+
+  function getSpreadPages(book, page) {
+    const wide = book.widePages || [];
+    if (page <= 1 || wide.includes(page)) return [page];
+    const left = page % 2 === 0 ? page : page - 1;
+    const right = left + 1;
+    if (left <= 1) return [page];
+    if (wide.includes(left) || right > book.pages || wide.includes(right)) {
+      return [page];
+    }
+    return [left, right];
+  }
+
+  function getCurrentChapterTitle(book, page) {
+    const toc = book.toc || [];
+    let current = "";
+    for (let i = 0; i < toc.length; i++) {
+      if (toc[i].page <= page) current = toc[i].title;
+      else break;
+    }
+    return current;
+  }
+
+  function getActiveTocIndex(book, page) {
+    const toc = book.toc || [];
+    let idx = -1;
+    for (let i = 0; i < toc.length; i++) {
+      if (toc[i].page <= page) idx = i;
+      else break;
+    }
+    return idx;
+  }
+
+  function renderBookTocItems(book, page) {
+    const toc = book.toc || [];
+    const q = (bookState.tocFilter || "").trim().toLowerCase();
+    const activeIdx = getActiveTocIndex(book, page);
+    const items = toc
+      .map((item, idx) => ({ ...item, idx }))
+      .filter((item) => !q || item.title.toLowerCase().includes(q));
+
+    if (!items.length) {
+      return `<div class="small muted" style="padding:12px;">Nenhum capítulo encontrado.</div>`;
+    }
+    return items.map((item) => `
+      <button class="toc-item lvl-${Math.min(3, item.level || 1)} ${item.idx === activeIdx ? "active" : ""}" data-toc-page="${item.page}" title="${escHtml(item.title)} (p. ${item.page})">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(item.title)}</span>
+        <span class="toc-page">${item.page}</span>
+      </button>
+    `).join("");
+  }
+
+  function renderBookReaderInner(book) {
+    const page = getCurrentBookPage(book);
+    const mode = bookState.mode;
+    const zoom = bookState.zoom;
+    const chapter = getCurrentChapterTitle(book, page);
+    const isFs = !!document.fullscreenElement;
+
+    let stageHtml = "";
+    if (mode === "scroll") {
+      const imgs = [];
+      for (let p = 1; p <= book.pages; p++) {
+        const baseW = (book.widePages || []).includes(p) ? 1020 : 720;
+        const w = Math.round((baseW * zoom) / 100);
+        imgs.push(`
+          <div class="books-scroll-item" data-scroll-page="${p}">
+            <img class="books-page-img" src="${bookPagePath(book.id, p)}" alt="${escHtml(book.titulo)} — Página ${p}" loading="lazy" decoding="async" style="width:${w}px;" />
+            <span class="books-scroll-label">Página ${p} / ${book.pages}</span>
           </div>
-          <iframe class="books-frame" title="${sel.titulo}" src="${url}#view=FitH"></iframe>
+        `);
+      }
+      stageHtml = imgs.join("");
+    } else {
+      const pagesToShow = mode === "spread" ? getSpreadPages(book, page) : [page];
+      const isSpreadPair = pagesToShow.length === 2;
+      const baseW = isSpreadPair ? 520 : ((book.widePages || []).includes(pagesToShow[0]) ? 1040 : 740);
+      const w = Math.round((baseW * zoom) / 100);
+
+      stageHtml = `
+        <button class="books-stage-nav prev" data-book-nav="-1" ${page <= 1 ? "disabled" : ""} title="Página anterior (←)">&#8249;</button>
+        <div class="books-pages-wrap ${isSpreadPair ? "is-spread" : ""}">
+          ${pagesToShow.map((p) => `
+            <img class="books-page-img" data-page-click="1" src="${bookPagePath(book.id, p)}" alt="${escHtml(book.titulo)} — Página ${p}" style="width:${w}px;" />
+          `).join("")}
         </div>
-      </div>`;
+        <button class="books-stage-nav next" data-book-nav="1" ${page >= book.pages ? "disabled" : ""} title="Próxima página (→)">&#8250;</button>
+      `;
+    }
+
+    return `
+      <div class="books-toolbar">
+        <button class="btn btn-secondary btn-sm" id="btn-books-toggle-sidebar" title="Mostrar ou ocultar lista e sumário">
+          ${bookState.tocOpen ? "Ocultar Sumário" : "Mostrar Sumário"}
+        </button>
+
+        <div class="books-toolbar-group">
+          <button class="btn btn-secondary btn-sm" data-book-nav="-1" ${page <= 1 ? "disabled" : ""} title="Página anterior (←)">&larr;</button>
+          <input type="number" class="input books-page-input" id="books-page-input" min="1" max="${book.pages}" value="${page}" aria-label="Página atual" />
+          <span class="small muted mono">/ ${book.pages}</span>
+          <button class="btn btn-secondary btn-sm" data-book-nav="1" ${page >= book.pages ? "disabled" : ""} title="Próxima página (→)">&rarr;</button>
+        </div>
+
+        <div class="books-mode-group" role="group" aria-label="Modo de exibição">
+          <button class="books-mode-btn ${mode === "single" ? "active" : ""}" data-book-mode="single">1 Pág</button>
+          <button class="books-mode-btn ${mode === "spread" ? "active" : ""}" data-book-mode="spread">2 Págs</button>
+          <button class="books-mode-btn ${mode === "scroll" ? "active" : ""}" data-book-mode="scroll">Rolagem</button>
+        </div>
+
+        <div class="books-toolbar-group">
+          <button class="btn btn-secondary btn-sm" data-book-zoom="-15" title="Diminuir zoom (-)">&minus;</button>
+          <button class="btn btn-secondary btn-sm mono" data-book-zoom="reset" title="Resetar zoom (0)">${zoom}%</button>
+          <button class="btn btn-secondary btn-sm" data-book-zoom="15" title="Aumentar zoom (+)">+</button>
+        </div>
+
+        <span style="flex:1"></span>
+
+        <button class="btn btn-secondary btn-sm" id="btn-books-fullscreen">${isFs ? "Sair Tela Cheia" : "Tela Cheia"}</button>
+      </div>
+
+      <div class="books-stage ${mode === "scroll" ? "mode-scroll" : ""}" id="books-stage">
+        ${stageHtml}
+      </div>
+
+      <div class="books-footer">
+        <span class="small mono muted" style="min-width:56px;">p. ${page}</span>
+        <input type="range" class="books-slider" id="books-slider" min="1" max="${book.pages}" value="${page}" aria-label="Navegar páginas" />
+        <span class="books-chapter-label" title="${escHtml(chapter || book.titulo)}">${escHtml(chapter || book.titulo)}</span>
+      </div>
+    `;
+  }
+
+  function renderLivrosView() {
+    const books = getBooksCatalog();
+    const sel = getSelectedBook();
+    const page = getCurrentBookPage(sel);
+
+    return `
+      <div class="books-layout ${bookState.tocOpen ? "" : "sidebar-collapsed"}" id="books-layout">
+        <aside class="books-sidebar">
+          <div class="books-list">
+            ${books.map((b) => `
+              <button class="book-card ${b.id === sel.id ? "active" : ""}" data-book="${b.id}">
+                <img class="book-cover-thumb" src="books/${b.id}/cover.webp" alt="Capa ${escHtml(b.titulo)}" loading="lazy" />
+                <div class="book-card-info">
+                  <strong>${escHtml(b.titulo)}</strong>
+                  <span class="small muted">${escHtml(b.sub)}</span>
+                  <div class="book-card-meta">
+                    <span class="badge">${b.pages} págs</span>
+                    <span class="small mono muted">p. ${getCurrentBookPage(b)}</span>
+                  </div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="books-toc-card">
+            <div class="books-toc-header">
+              <div class="books-toc-title">Sumário (${(sel.toc || []).length})</div>
+              <input type="search" class="input" id="books-toc-filter" placeholder="Filtrar sumário..." value="${escHtml(bookState.tocFilter)}" style="padding:6px 10px;font-size:12.5px;" />
+            </div>
+            <div class="books-toc" id="books-toc-list">
+              ${renderBookTocItems(sel, page)}
+            </div>
+          </div>
+        </aside>
+
+        <section class="books-reader" id="books-reader">
+          ${renderBookReaderInner(sel)}
+        </section>
+      </div>
+    `;
+  }
+
+  function goToBookPage(deltaOrPage, isAbsolute = false) {
+    const book = getSelectedBook();
+    const curr = getCurrentBookPage(book);
+    let next = curr;
+    if (isAbsolute) {
+      next = parseInt(deltaOrPage, 10);
+    } else {
+      const step = bookState.mode === "spread" && Math.abs(deltaOrPage) === 1
+        ? (curr === 1 && deltaOrPage > 0 ? 1 : deltaOrPage * 2)
+        : deltaOrPage;
+      next = curr + step;
+    }
+    if (isNaN(next)) next = curr;
+    next = Math.max(1, Math.min(book.pages, next));
+
+    bookState.pagesByBook[book.id] = next;
+    saveBookState();
+
+    const reader = document.getElementById("books-reader");
+    if (reader) {
+      reader.innerHTML = renderBookReaderInner(book);
+      bindBookReaderEvents();
+      if (bookState.mode === "scroll") {
+        const target = reader.querySelector(`[data-scroll-page="${next}"]`);
+        if (target) target.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+    }
+    const tocList = document.getElementById("books-toc-list");
+    if (tocList) {
+      tocList.innerHTML = renderBookTocItems(book, next);
+      bindBookTocEvents();
+    }
+    document.querySelectorAll(".book-card").forEach((card) => {
+      if (card.dataset.book === book.id) {
+        const meta = card.querySelector(".book-card-meta .mono");
+        if (meta) meta.textContent = `p. ${next}`;
+      }
+    });
+
+    preloadBookPages(book, next);
+  }
+
+  function bindBookTocEvents() {
+    document.querySelectorAll("[data-toc-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        goToBookPage(btn.dataset.tocPage, true);
+      });
+    });
+  }
+
+  function bindBookReaderEvents() {
+    const book = getSelectedBook();
+    const toggleBtn = document.getElementById("btn-books-toggle-sidebar");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        bookState.tocOpen = !bookState.tocOpen;
+        saveBookState();
+        const layout = document.getElementById("books-layout");
+        if (layout) layout.classList.toggle("sidebar-collapsed", !bookState.tocOpen);
+        toggleBtn.textContent = bookState.tocOpen ? "Ocultar Sumário" : "Mostrar Sumário";
+      });
+    }
+
+    document.querySelectorAll("[data-book-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        goToBookPage(parseInt(btn.dataset.bookNav, 10), false);
+      });
+    });
+
+    const pageInput = document.getElementById("books-page-input");
+    if (pageInput) {
+      pageInput.addEventListener("change", () => goToBookPage(pageInput.value, true));
+      pageInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          goToBookPage(pageInput.value, true);
+        }
+      });
+    }
+
+    const slider = document.getElementById("books-slider");
+    if (slider) {
+      slider.addEventListener("input", () => {
+        const lbl = document.querySelector(".books-footer .mono");
+        if (lbl) lbl.textContent = `p. ${slider.value}`;
+      });
+      slider.addEventListener("change", () => goToBookPage(slider.value, true));
+    }
+
+    document.querySelectorAll("[data-book-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bookState.mode = btn.dataset.bookMode;
+        saveBookState();
+        goToBookPage(getCurrentBookPage(book), true);
+      });
+    });
+
+    document.querySelectorAll("[data-book-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.bookZoom;
+        if (val === "reset") bookState.zoom = 100;
+        else bookState.zoom = Math.max(60, Math.min(220, bookState.zoom + parseInt(val, 10)));
+        saveBookState();
+        goToBookPage(getCurrentBookPage(book), true);
+      });
+    });
+
+    const fsBtn = document.getElementById("btn-books-fullscreen");
+    if (fsBtn) {
+      fsBtn.addEventListener("click", () => {
+        const reader = document.getElementById("books-reader");
+        if (!reader) return;
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (reader.requestFullscreen) {
+          reader.requestFullscreen().catch(() => {});
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-page-click]").forEach((img) => {
+      img.addEventListener("click", (e) => {
+        if (bookState.mode === "scroll") return;
+        const rect = img.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / rect.width;
+        goToBookPage(relX < 0.38 ? -1 : 1, false);
+      });
+    });
+
+    preloadBookPages(book, getCurrentBookPage(book));
+  }
+
+  function bindLivrosViewEvents() {
+    document.querySelectorAll("[data-book]").forEach((b) => {
+      b.addEventListener("click", () => {
+        bookState.bookId = b.dataset.book;
+        bookState.tocFilter = "";
+        saveBookState();
+        renderMain();
+      });
+    });
+
+    const tocFilter = document.getElementById("books-toc-filter");
+    if (tocFilter) {
+      tocFilter.addEventListener("input", () => {
+        bookState.tocFilter = tocFilter.value;
+        const book = getSelectedBook();
+        const tocList = document.getElementById("books-toc-list");
+        if (tocList) {
+          tocList.innerHTML = renderBookTocItems(book, getCurrentBookPage(book));
+          bindBookTocEvents();
+        }
+      });
+    }
+
+    bindBookTocEvents();
+    bindBookReaderEvents();
+
+    if (bookState.mode === "scroll") {
+      const book = getSelectedBook();
+      const target = document.querySelector(`[data-scroll-page="${getCurrentBookPage(book)}"]`);
+      if (target) target.scrollIntoView({ behavior: "auto", block: "start" });
+    }
   }
 
   // ==================== MAIN RENDER & EVENT BINDING ====================
@@ -1963,7 +2354,7 @@
   }
 
   function bindViewEvents() {
-    document.querySelectorAll("[data-book]").forEach((b) => b.addEventListener("click", () => { ui.livroId = b.dataset.book; renderMain(); }));
+    if (ui.view === "livros") bindLivrosViewEvents();
     // Generic roll buttons across views
     document.querySelectorAll("[data-roll-op]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2737,6 +3128,31 @@
       return;
     }
     if (e.key === "Escape") closeModal();
+    if (ui.view === "livros") {
+      if (e.key === "ArrowLeft") { e.preventDefault(); goToBookPage(-1, false); return; }
+      if (e.key === "ArrowRight") { e.preventDefault(); goToBookPage(1, false); return; }
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        bookState.zoom = Math.min(220, bookState.zoom + 15);
+        saveBookState();
+        goToBookPage(getCurrentBookPage(getSelectedBook()), true);
+        return;
+      }
+      if (e.key === "-") {
+        e.preventDefault();
+        bookState.zoom = Math.max(60, bookState.zoom - 15);
+        saveBookState();
+        goToBookPage(getCurrentBookPage(getSelectedBook()), true);
+        return;
+      }
+      if (e.key === "0") {
+        e.preventDefault();
+        bookState.zoom = 100;
+        saveBookState();
+        goToBookPage(getCurrentBookPage(getSelectedBook()), true);
+        return;
+      }
+    }
     if (e.key.toLowerCase() === "r") {
       e.preventDefault();
       openQuickDiceModal();
