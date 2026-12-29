@@ -1580,7 +1580,7 @@
                 const isSel = place.id === l.id;
                 return `
                   <g class="map-node" data-select-place="${l.id}">
-                    <circle cx="${cx}" cy="${cy}" r="${isSel ? 21 : 17}" fill="${st.fill}" stroke="${isSel ? "var(--ink-primary)" : st.stroke}" stroke-width="${isSel ? 2.5 : 1.5}" opacity="${l.descoberto ? 1 : 0.55}" />
+                    <circle cx="${cx}" cy="${cy}" r="${isSel ? 21 : 17}" fill="${st.fill}" stroke="${isSel ? "var(--accent)" : st.stroke}" stroke-width="${isSel ? 2.5 : 1.5}" opacity="${l.descoberto ? 1 : 0.55}" />
                     <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="600" font-family="JetBrains Mono, monospace" fill="var(--ink-primary)">${countHere}</text>
                     <text x="${cx}" y="${cy + 33}" text-anchor="middle" font-size="12" font-weight="${isSel ? "700" : "500"}" fill="var(--ink-primary)">${esc(l.nome)}</text>
                   </g>
@@ -1718,7 +1718,7 @@
                 const eff = getEffectiveSheet(npc);
                 const isTurn = idx === c.turnoIndex;
                 return `
-                  <div class="attack-row" style="${isTurn ? "border-color:var(--ink-primary);background:var(--bg-surface);box-shadow:var(--shadow-subtle);" : ""}">
+                  <div class="attack-row" style="${isTurn ? "border-color:var(--accent);background:var(--bg-surface);box-shadow:var(--shadow-subtle);" : ""}">
                     <div>
                       <div class="row" style="gap:6px;">
                         <span class="mono badge ${isTurn ? "badge-red" : ""}">Ini ${entry.iniciativa}</span>
