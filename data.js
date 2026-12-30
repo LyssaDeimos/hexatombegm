@@ -399,6 +399,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "jonas_aguiar",
       nome: "Jonas Aguiar",
+      codinome: "Mutilador Noturno",
+      epigrafe: "Aguiar mentia pra si mesmo que era a justiça...",
+      epigrafeDestaque: "mas ele matava por esporte.",
       subtitulo: "O Mutilador Noturno (Corpo) / Jasper (Agente)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -483,6 +486,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "dalmo_magno",
       nome: "Dalmo Magno",
+      codinome: "O Colosso",
+      epigrafe: "Na jaula não existe misericórdia...",
+      epigrafeDestaque: "só o peso de quem fica de pé.",
       subtitulo: "O Colosso (Corpo) / Tuco (Agente)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -555,6 +561,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "jae_yoon",
       nome: "Park Jae-Yoon",
+      codinome: "X",
+      epigrafe: "Quando você nota o risco na parede...",
+      epigrafeDestaque: "a lâmina já escolheu seu nome.",
       subtitulo: "X (Corpo) / Maria (Agente)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -638,6 +647,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "kemi",
       nome: "Kemi",
+      codinome: "Fantasma",
+      epigrafe: "Ninguém escuta o disparo que decide o fim...",
+      epigrafeDestaque: "só o silêncio depois da mira.",
       subtitulo: "Fantasma (Corpo) / Lena Viegas (Agente)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -723,6 +735,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "labirinto",
       nome: "Labirinto",
+      codinome: "Labirinto",
+      epigrafe: "Todos os corredores parecem saída...",
+      epigrafeDestaque: "até conduzirem de volta ao sangue.",
       subtitulo: "Ocultista da Antena do Medo / Remi (Agente)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -806,6 +821,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "juan",
       nome: "Juan",
+      codinome: "O Cordeiro do Desejo",
+      epigrafe: "Marcado pela Coroa de Espinhos...",
+      epigrafeDestaque: "preso entre sobreviver e ceder.",
       subtitulo: "O Sacrifício dos Mascarados (Estigma: Desejo)",
       equipeId: "mascarados",
       lugarId: "base_mascarados",
@@ -1103,6 +1121,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "ale",
       nome: "Alê",
+      codinome: "Alê · Teclados",
+      epigrafe: "Cada acorde sustenta o ritual...",
+      epigrafeDestaque: "até a máscara assumir o palco.",
       subtitulo: "Tecladista · PSIKOLERA",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1146,6 +1167,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "caio",
       nome: "Caio",
+      codinome: "Caio · Vocal",
+      epigrafe: "O microfone ecoa pela caatinga...",
+      epigrafeDestaque: "mas é a lâmina que canta mais alto.",
       subtitulo: "Vocalista · PSIKOLERA",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1188,6 +1212,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "eloy_furtado",
       nome: "Eloy Furtado",
+      codinome: "Eloy · Bateria",
+      epigrafe: "O compasso não perdoa falhas...",
+      epigrafeDestaque: "cada batida esmaga os ossos.",
       subtitulo: "Baterista · PSIKOLERA",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1229,6 +1256,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "franco",
       nome: "Franco",
+      codinome: "Franco · Guitarra",
+      epigrafe: "Riffs inflamáveis e gasolina...",
+      epigrafeDestaque: "o show só termina em cinzas.",
       subtitulo: "Guitarrista · PSIKOLERA",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1271,6 +1301,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "cindy_lopes",
       nome: "Cindy Lopes",
+      codinome: "Cindy · Baixo",
+      epigrafe: "Sorriso frio sob a distorção...",
+      epigrafeDestaque: "o grave atravessa o peito.",
       subtitulo: "Baixista · PSIKOLERA",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1313,6 +1346,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "caito",
       nome: "Caíto",
+      codinome: "Cordeiro do Rancor",
+      epigrafe: "Um estopim acuado entre máscaras...",
+      epigrafeDestaque: "carregando uma ira prestes a explodir.",
       subtitulo: "O Sacrifício dos PSIKOLERA (Estigma: Rancor)",
       equipeId: "psikolera",
       lugarId: "base_psikolera",
@@ -1355,6 +1391,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "escarlata",
       nome: "Escarlata",
+      codinome: "Escarlata",
+      epigrafe: "Ferro, sangue e devoção absoluta...",
+      epigrafeDestaque: "ninguém deixa os Couraças inteiro.",
       subtitulo: "Líder · Os Couraças",
       equipeId: "couracas",
       lugarId: "base_couracas",
@@ -1560,6 +1599,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "miasma",
       nome: "Miasma",
+      codinome: "Cordeiro da Obsessão",
+      epigrafe: "Acorrentado à própria devoção...",
+      epigrafeDestaque: "sangra por ordem de quem o domina.",
       subtitulo: "O Sacrifício dos Couraças (Estigma: Obsessão)",
       equipeId: "couracas",
       lugarId: "base_couracas",
@@ -1599,6 +1641,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "harpia",
       nome: "Harpia",
+      codinome: "Harpia",
+      epigrafe: "Olhos no alto, garras prontas...",
+      epigrafeDestaque: "o ninho protege os seus até a última pena.",
       subtitulo: "Líder · Os Pássaros",
       equipeId: "passaros",
       lugarId: "base_passaros",
@@ -1821,6 +1866,9 @@ window.HEXATOMBE_DATA = {
     {
       id: "suellen",
       nome: "Suellen",
+      codinome: "Cordeira do Prazer",
+      epigrafe: "Entre a fome e a sobrevivência...",
+      epigrafeDestaque: "o estigma cobra seu tributo na carne.",
       subtitulo: "O Sacrifício dos Pássaros (Estigma: Prazer)",
       equipeId: "passaros",
       lugarId: "base_passaros",

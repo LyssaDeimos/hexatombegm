@@ -32,8 +32,12 @@
     npcFilterSearch: "",
     npcFilterTeam: "todos",
     npcFilterStatus: "vivos",
-    scavengeDT: "20"
+    scavengeDT: "20",
+    lastRenderedView: null,
+    lastRenderedNpcId: null
   };
+  let rollToastTimer = null;
+  let rollToastCleanupTimer = null;
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -215,9 +219,39 @@
     state.rollHistory.unshift(entry);
     if (state.rollHistory.length > 40) state.rollHistory.length = 40;
     saveState();
-    renderLastRoll();
+    renderLastRoll(true);
+    showRollToast(entry);
     if (ui.view === "combate") renderMain();
     return entry;
+  }
+
+  function showRollToast(entry) {
+    const host = document.getElementById("roll-toast-host");
+    if (!host) return;
+    if (rollToastTimer) clearTimeout(rollToastTimer);
+    if (rollToastCleanupTimer) clearTimeout(rollToastCleanupTimer);
+
+    host.innerHTML = `
+      <div class="roll-toast ${entry.isCrit ? "is-crit" : ""}" id="active-roll-toast">
+        <div style="min-width:0;">
+          <div class="small" style="font-weight:700;color:#F4EDE4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(entry.title)}</div>
+          <div class="mono small" style="color:#B9A7AA;margin-top:2px;word-break:break-word;">${esc(entry.detail)}</div>
+        </div>
+        <div class="roll-toast-total">${entry.total}</div>
+      </div>
+    `;
+
+    const toastEl = document.getElementById("active-roll-toast");
+    requestAnimationFrame(() => {
+      toastEl?.classList.add("is-visible");
+    });
+
+    rollToastTimer = setTimeout(() => {
+      toastEl?.classList.remove("is-visible");
+      rollToastCleanupTimer = setTimeout(() => {
+        if (host.firstElementChild === toastEl) host.innerHTML = "";
+      }, 240);
+    }, 3400);
   }
 
   function rollOP(diceCount, bonus = 0, label = "Teste", critMin = 21, desertorPenalty = 0, isDesertor = false) {
@@ -343,15 +377,27 @@
   }
 
   // ==================== MODAL SYSTEM ====================
-  function openModal(html) {
+  function openModal(html, opts = {}) {
     const backdrop = document.getElementById("modal-backdrop");
     const panel = document.getElementById("modal-panel");
+    panel.classList.toggle("modal-panel--showcase", Boolean(opts.showcase));
     panel.innerHTML = html;
     backdrop.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      backdrop.classList.add("is-open");
+    });
   }
 
   function closeModal() {
-    document.getElementById("modal-backdrop").classList.add("hidden");
+    const backdrop = document.getElementById("modal-backdrop");
+    const panel = document.getElementById("modal-panel");
+    backdrop.classList.remove("is-open");
+    setTimeout(() => {
+      if (!backdrop.classList.contains("is-open")) {
+        backdrop.classList.add("hidden");
+        panel.classList.remove("modal-panel--showcase");
+      }
+    }, 220);
   }
 
   document.getElementById("modal-backdrop").addEventListener("click", (e) => {
@@ -880,8 +926,9 @@
     `;
   }
 
-  function renderLastRoll() {
+  function renderLastRoll(pulse = false) {
     const box = document.getElementById("last-roll-body");
+    const widget = document.getElementById("last-roll-widget");
     const last = state.rollHistory[0];
     if (!last) {
       box.innerHTML = `<span class="last-roll-empty">Nenhuma rolagem ainda.</span>`;
@@ -889,9 +936,13 @@
     }
     box.innerHTML = `
       <div class="last-roll-title">${esc(last.title)}</div>
-      <div class="last-roll-total" style="color:${last.isCrit ? "var(--red-ink)" : "var(--ink-primary)"};">${last.total}</div>
+      <div class="last-roll-total" style="color:${last.isCrit ? "var(--accent)" : "var(--ink-primary)"};">${last.total}</div>
       <div class="last-roll-detail">${esc(last.detail)}</div>
     `;
+    if (pulse && widget) {
+      widget.classList.add("is-pulsing");
+      setTimeout(() => widget.classList.remove("is-pulsing"), 550);
+    }
   }
 
   // ==================== VIEW 1: DIAS & EVENTOS ====================
@@ -1242,20 +1293,243 @@
     });
   }
 
+  function getNpcMeta(npc) {
+    const ref = D.npcs.find((x) => x.id === npc.id) || {};
+    const eff = getEffectiveSheet(npc);
+    const codinome = npc.formaAlternativaAtiva && npc.formaAlternativa
+      ? npc.formaAlternativa.nome
+      : (npc.codinome || ref.codinome || eff.nome);
+    return {
+      codinome,
+      epigrafe: npc.epigrafe || ref.epigrafe || npc.subtitulo || "",
+      epigrafeDestaque: npc.epigrafeDestaque || ref.epigrafeDestaque || ""
+    };
+  }
+
+  function renderHexSilhouetteSVG(className = "hex-sheet-silhouette") {
+    return `
+      <svg class="${className}" viewBox="0 0 260 300" fill="none" aria-hidden="true">
+        <path d="M130 14 L152 46 L186 30 L178 68 L216 74 L194 108 L228 134 L192 158 L206 196 L168 196 L176 238 L130 220 L84 238 L92 196 L54 196 L68 158 L32 134 L66 108 L44 74 L82 68 L74 30 L108 46 Z" stroke="currentColor" stroke-width="2.2" stroke-opacity="0.55" fill="currentColor" fill-opacity="0.06"/>
+        <path d="M74 128 C78 86, 102 62, 130 62 C158 62, 182 86, 186 128 L194 252 L66 252 Z" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.45"/>
+        <polygon points="94,116 118,124 104,132" fill="currentColor" fill-opacity="0.75"/>
+        <polygon points="166,116 142,124 156,132" fill="currentColor" fill-opacity="0.75"/>
+        <path d="M112 156 L116 198 M124 152 L126 206 M136 152 L134 206 M148 156 L144 198" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.5"/>
+      </svg>
+    `;
+  }
+
+  function renderAttributeWheelSVG(npc, eff) {
+    const attrs = [
+      { key: "agi", abbr: "AGI", name: "AGILIDADE", cx: 170, cy: 66 },
+      { key: "for", abbr: "FOR", name: "FORÇA", cx: 74, cy: 136 },
+      { key: "int", abbr: "INT", name: "INTELECTO", cx: 266, cy: 136 },
+      { key: "pre", abbr: "PRE", name: "PRESENÇA", cx: 108, cy: 252 },
+      { key: "vig", abbr: "VIG", name: "VIGOR", cx: 232, cy: 252 }
+    ];
+
+    const hexPoints = (cx, cy, r) => {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 180) * (60 * i - 90);
+        pts.push(`${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`);
+      }
+      return pts.join(" ");
+    };
+
+    return `
+      <svg class="hex-attr-wheel" viewBox="0 0 340 326" role="group" aria-label="Atributos de ${esc(eff.nome)}">
+        <defs>
+          <radialGradient id="hexWheelCore" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#E01128" stop-opacity="0.92" />
+            <stop offset="72%" stop-color="#8A0817" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#4A040C" stop-opacity="0.98" />
+          </radialGradient>
+        </defs>
+
+        <!-- Anel espinhoso de ligação -->
+        <circle cx="170" cy="170" r="102" fill="none" stroke="#E01128" stroke-width="5" stroke-opacity="0.32" />
+        <circle cx="170" cy="170" r="96" fill="none" stroke="#E01128" stroke-width="1.6" stroke-dasharray="7 5" stroke-opacity="0.72" />
+        <polygon points="170,66 266,136 232,252 108,252 74,136" fill="none" stroke="#E01128" stroke-width="1.5" stroke-opacity="0.45" />
+        <path d="M170 46 L176 58 L170 70 M292 132 L280 140 L266 136 M250 278 L236 264 L232 252 M90 278 L104 264 L108 252 M48 132 L60 140 L74 136" stroke="#E01128" stroke-width="2" stroke-linecap="round" stroke-opacity="0.75" fill="none" />
+
+        <!-- Medalhão central ATRIBUTOS -->
+        <circle cx="170" cy="170" r="44" fill="url(#hexWheelCore)" stroke="#FF3950" stroke-width="2" />
+        <circle cx="170" cy="170" r="39" fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="1.5" />
+        <text x="170" y="175" text-anchor="middle" font-family="Metal Mania, Cinzel, serif" font-size="14.5" letter-spacing="1" fill="#0E0608">ATRIBUTOS</text>
+
+        <!-- Nós hexagonais clicáveis -->
+        ${attrs.map((a) => {
+          const val = npc.atributos[a.key] ?? 0;
+          const rollPayload = `${val}:0:${esc(npc.nome)} · ${a.abbr}:21`;
+          return `
+            <g class="hex-attr-node" role="button" tabindex="0" aria-label="Rolar ${a.name} (${val})" data-roll-op="${rollPayload}">
+              <polygon class="node-hex" points="${hexPoints(a.cx, a.cy, 41)}" />
+              <polygon points="${hexPoints(a.cx, a.cy, 36)}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+              <text class="node-val" x="${a.cx}" y="${a.cy - 6}" text-anchor="middle">${val}</text>
+              <text class="node-name" x="${a.cx}" y="${a.cy + 7}" text-anchor="middle">${a.name}</text>
+              <text class="node-abbr" x="${a.cx}" y="${a.cy + 22}" text-anchor="middle">${a.abbr}</text>
+            </g>
+          `;
+        }).join("")}
+      </svg>
+    `;
+  }
+
+  function renderHexBannerCards(npc, eff, opts = {}) {
+    const { showActions = true, maxItems = null } = opts;
+    const attackCards = eff.ataques.map((atk, idx) => {
+      const totalAtkBonus = atk.bonus + eff.atkBonusExtra;
+      const hasRoll = atk.dice > 0 || atk.bonus > 0;
+      return `
+        <article class="hex-ability-card hex-weapon-card">
+          <div class="hex-banner-head">
+            <span class="hex-banner-title">${esc(atk.nome)}</span>
+            <span class="hex-banner-meta">${esc(atk.alcance)}${atk.critMin <= 20 ? ` · ${atk.critMin}/x${atk.critMult}` : ""}</span>
+          </div>
+          <div class="hex-banner-body">
+            <div class="mono small" style="color:#F5ECE2;">
+              ${hasRoll ? `${atk.dice}d20+${totalAtkBonus} · ` : ""}${esc(atk.dano)} ${esc(atk.tipo)}
+              ${atk.extra ? `<span style="color:#FFB6BE;"> · ${esc(atk.extra)}</span>` : ""}
+            </div>
+            ${showActions ? `
+              <div class="hex-weapon-footer">
+                <span class="small" style="color:#BCA9AC;">Clique para rolar</span>
+                <div class="row" style="gap:6px;">
+                  ${hasRoll ? `<button class="btn btn-primary btn-xs" data-roll-op="${atk.dice}:${totalAtkBonus}:${esc(npc.nome)} · Ataque ${esc(atk.nome)}:${atk.critMin || 20}">Ataque</button>` : ""}
+                  <button class="btn btn-secondary btn-xs" data-roll-dmg="${idx}:0">Dano</button>
+                  ${atk.critMin <= 20 ? `<button class="btn btn-danger-soft btn-xs" data-roll-dmg="${idx}:1">Crítico</button>` : ""}
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        </article>
+      `;
+    });
+
+    const abilityCards = eff.habilidades.map((h) => {
+      const isHighlight = h.tipo === "Intenção" || /sangue|mutilador|colosso|predador/i.test(h.nome);
+      return `
+        <article class="hex-ability-card ${isHighlight ? "is-crimson" : ""}">
+          <div class="hex-banner-head">
+            <span class="hex-banner-title">${esc(h.nome)}</span>
+            <span class="hex-banner-meta">${esc(h.tipo)}</span>
+          </div>
+          <div class="hex-banner-body">
+            <p>${esc(h.desc)}</p>
+          </div>
+        </article>
+      `;
+    });
+
+    const combined = [...abilityCards, ...attackCards];
+    return (maxItems ? combined.slice(0, maxItems) : combined).join("");
+  }
+
+  function openHexShowcaseModal(npc) {
+    const eff = getEffectiveSheet(npc);
+    const meta = getNpcMeta(npc);
+    const team = getTeam(npc.equipeId);
+    const stigma = npc.isSacrificio ? getStigma(npc.estigmaId) : null;
+
+    openModal(`
+      <div class="hex-showcase">
+        ${renderHexSilhouetteSVG("hex-showcase-silhouette")}
+        <div class="hex-showcase-top">
+          <div>
+            <div class="hex-sheet-kicker">${esc(team?.nome || "Ameaça")} · ${esc(npc.nome)} · VD ${eff.vd}</div>
+            <h2 class="hex-sheet-title" style="font-size:clamp(34px,4vw,52px);">${esc(meta.codinome)}</h2>
+            <p class="hex-epitaph">
+              ${esc(meta.epigrafe)}
+              ${meta.epigrafeDestaque ? `<span class="hex-epitaph-blood"> ${esc(meta.epigrafeDestaque)}</span>` : ""}
+            </p>
+          </div>
+          <div class="row">
+            ${stigma ? `<span class="badge badge-red">Estigma: ${esc(stigma.nome)}</span>` : ""}
+            ${npc.formaAlternativaAtiva ? `<span class="badge badge-yellow">Forma Suprema</span>` : ""}
+            <button class="btn btn-secondary btn-sm" onclick="window.closeHexModal()">Fechar</button>
+          </div>
+        </div>
+
+        <div class="hex-showcase-grid">
+          <div>
+            ${renderAttributeWheelSVG(npc, eff)}
+          </div>
+          <div class="hex-banner-stack">
+            ${renderHexBannerCards(npc, eff, { showActions: true, maxItems: 5 })}
+          </div>
+          <div class="hex-showcase-side">
+            <div class="hex-vital-label">Estado Vital</div>
+            <div class="hex-vital-num">${npc.pv} / ${eff.pvMax} <span class="small" style="color:#B9A7AA;">PV</span></div>
+            <div class="hex-hp-track"><div class="hex-hp-fill ${!npc.vivo || npc.pv === 0 ? "morrendo" : npc.pv <= eff.pvMax / 2 ? "machucado" : ""}" style="width:${eff.pvMax > 0 ? Math.max(0, Math.min(100, Math.round((npc.pv / eff.pvMax) * 100))) : 0}%"></div></div>
+            <div class="row" style="justify-content:space-between;">
+              <span class="small" style="color:#B9A7AA;">Defesa</span>
+              <strong class="mono">${eff.defesa}</strong>
+            </div>
+            <div class="row" style="justify-content:space-between;">
+              <span class="small" style="color:#B9A7AA;">PE / PD</span>
+              <strong class="mono">${npc.pe} / ${npc.peMax}</strong>
+            </div>
+            <div class="row" style="justify-content:space-between;">
+              <span class="small" style="color:#B9A7AA;">Deslocamento</span>
+              <strong class="mono">${esc(eff.deslocamento)}</strong>
+            </div>
+            ${eff.resistenciasDano ? `<div class="small" style="color:#FF7B89;">RD: ${esc(eff.resistenciasDano)}</div>` : ""}
+            ${npc.condicoes.length ? `
+              <div class="row" style="gap:4px;margin-top:4px;">
+                ${npc.condicoes.map((c) => `<span class="badge badge-red">${esc(c)}</span>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+        </div>
+
+        <div class="hex-showcase-watermark">
+          <span>Hexatombe · Transmissão do Outro Lado</span>
+          <span>Ordem Paranormal</span>
+        </div>
+      </div>
+    `, { showcase: true });
+
+    const panel = document.getElementById("modal-panel");
+    panel?.querySelectorAll("[data-roll-op]").forEach((el) => {
+      const triggerRoll = () => {
+        const [dice, bonus, label, critMin] = el.dataset.rollOp.split(":");
+        rollOP(parseInt(dice, 10), parseInt(bonus, 10), label, parseInt(critMin || "21", 10), eff.desertorMalus, eff.isDesertor);
+      };
+      el.addEventListener("click", triggerRoll);
+      el.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          triggerRoll();
+        }
+      });
+    });
+
+    panel?.querySelectorAll("[data-roll-dmg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [idx, isCrit] = btn.dataset.rollDmg.split(":");
+        const atk = eff.ataques[parseInt(idx, 10)];
+        if (atk) rollDamage(atk, npc, isCrit === "1");
+      });
+    });
+  }
+
   function renderFichasView() {
     const filtered = getFilteredNpcs();
     const npc = getNpc(ui.selectedNpcId) || filtered[0] || state.npcs[0];
     const eff = getEffectiveSheet(npc);
+    const meta = getNpcMeta(npc);
     const team = getTeam(npc.equipeId);
-    const place = getPlace(npc.lugarId);
     const pct = eff.pvMax > 0 ? Math.max(0, Math.min(100, Math.round((npc.pv / eff.pvMax) * 100))) : 0;
     const hpClass = !npc.vivo || npc.pv === 0 ? "morrendo" : npc.pv <= eff.pvMax / 2 ? "machucado" : "";
+    const isAwakened = Boolean(npc.formaAlternativaAtiva || npc.horaDoShowAtiva);
+    const shouldAnimateSheet = ui.lastRenderedNpcId !== npc.id;
+    ui.lastRenderedNpcId = npc.id;
 
     return `
       <div class="page-header">
         <div>
           <h2 class="page-title">NPCs, Fichas &amp; Rolagens</h2>
-          <p class="page-desc">Clique em qualquer atributo, sentido, perícia, ataque ou dano para rolar com as regras de Ordem Paranormal.</p>
+          <p class="page-desc">Visualização estilo Hexatombe — clique na roda de atributos, perícias, ataques ou danos para rolar.</p>
         </div>
         <button class="btn btn-primary" id="btn-open-new-npc">+ Novo NPC / Ameaça</button>
       </div>
@@ -1310,120 +1584,145 @@
           }).join("") || `<div class="card small muted">Nenhum NPC encontrado com estes filtros.</div>`}
         </div>
 
-        <div class="stack">
-          <div class="card">
-            <div class="card-header" style="align-items:flex-start;">
-              <div>
-                <div class="row" style="gap:8px;">
-                  <h3 class="serif" style="font-size:24px;">${esc(eff.nome)}</h3>
-                  <span class="badge ${npc.vivo ? "badge-green" : "badge-red"}">${npc.vivo ? "Vivo" : "Morto"}</span>
-                  ${npc.isSacrificio ? `<span class="badge badge-red">Sacrifício · ${esc(getStigma(npc.estigmaId)?.nome || "")}</span>` : ""}
-                  ${eff.isDesertor ? `<span class="badge badge-red">Desertor (-1d20, -${eff.desertorMalus})</span>` : ""}
-                </div>
-                <p class="small muted">${esc(npc.subtitulo)} · ${esc(eff.tipo)} · VD ${eff.vd} · ${esc(eff.deslocamento)}</p>
-              </div>
-              <div class="row">
-                ${npc.formaAlternativa ? `
-                  <button class="btn ${npc.formaAlternativaAtiva ? "btn-danger-soft" : "btn-secondary"} btn-sm" id="btn-toggle-alt-form">
-                    ${npc.formaAlternativaAtiva ? "Despertada: " + esc(npc.formaAlternativa.nome) : "Despertar Forma Suprema"}
-                  </button>
-                ` : ""}
-                ${npc.horaDoShow ? `
-                  <button class="btn ${npc.horaDoShowAtiva ? "btn-danger-soft" : "btn-secondary"} btn-sm" id="btn-toggle-mask">
-                    ${npc.horaDoShowAtiva ? "Máscara Ativa (Hora do Show)" : "Vestir Máscara (Hora do Show)"}
-                  </button>
-                ` : ""}
-                <button class="btn btn-secondary btn-sm" id="btn-add-to-combat">+ Combate</button>
-                <button class="btn btn-secondary btn-sm" id="btn-toggle-alive">${npc.vivo ? "Marcar Morto" : "Reviver"}</button>
+        <section class="hex-sheet ${isAwakened ? "is-awakened" : ""} ${!npc.vivo ? "is-dead" : ""} ${shouldAnimateSheet ? "hex-sheet-enter" : ""}">
+          ${renderHexSilhouetteSVG()}
+
+          <header class="hex-sheet-hero">
+            <div>
+              <div class="hex-sheet-kicker">${esc(team?.nome || "Ameaça")} · ${esc(npc.nome)} · ${esc(eff.tipo)} · VD ${eff.vd} · ${esc(eff.deslocamento)}</div>
+              <h3 class="hex-sheet-title">${esc(meta.codinome)}</h3>
+              <p class="hex-epitaph">
+                ${esc(meta.epigrafe)}
+                ${meta.epigrafeDestaque ? `<span class="hex-epitaph-blood"> ${esc(meta.epigrafeDestaque)}</span>` : ""}
+              </p>
+              <div class="row" style="gap:6px;margin-top:10px;">
+                <span class="badge ${npc.vivo ? "badge-green" : "badge-red"}">${npc.vivo ? "Vivo" : "Morto"}</span>
+                ${npc.isSacrificio ? `<span class="badge badge-red">Sacrifício · ${esc(getStigma(npc.estigmaId)?.nome || "")}</span>` : ""}
+                ${eff.isDesertor ? `<span class="badge badge-red">Desertor (-1d20, -${eff.desertorMalus})</span>` : ""}
+                ${npc.formaAlternativaAtiva ? `<span class="badge badge-yellow">Intenção Desperta</span>` : ""}
+                ${npc.horaDoShowAtiva ? `<span class="badge badge-yellow">Hora do Show</span>` : ""}
               </div>
             </div>
 
-            <!-- Posição, Equipe e Sobrevivência -->
-            <div class="grid-3" style="gap:10px;margin-bottom:14px;">
+            <div class="hex-sheet-actions">
+              <button class="btn btn-primary btn-sm" id="btn-open-showcase" title="Abrir ficha em tela cheia estilo transmissão do Hexatombe">Modo Exibição</button>
+              ${npc.formaAlternativa ? `
+                <button class="btn ${npc.formaAlternativaAtiva ? "btn-danger-soft" : "btn-secondary"} btn-sm" id="btn-toggle-alt-form">
+                  ${npc.formaAlternativaAtiva ? "Forma Normal" : "Despertar Forma Suprema"}
+                </button>
+              ` : ""}
+              ${npc.horaDoShow ? `
+                <button class="btn ${npc.horaDoShowAtiva ? "btn-danger-soft" : "btn-secondary"} btn-sm" id="btn-toggle-mask">
+                  ${npc.horaDoShowAtiva ? "Tirar Máscara" : "Vestir Máscara"}
+                </button>
+              ` : ""}
+              <button class="btn btn-secondary btn-sm" id="btn-add-to-combat">+ Combate</button>
+              <button class="btn btn-secondary btn-sm" id="btn-toggle-alive">${npc.vivo ? "Marcar Morto" : "Reviver"}</button>
+            </div>
+          </header>
+
+          <div class="hex-sheet-core">
+            <!-- Coluna Esquerda: Roda Pentagrama + Vitais -->
+            <div class="hex-left-col">
+              <div class="hex-wheel-wrap">
+                ${renderAttributeWheelSVG(npc, eff)}
+                <div class="hex-wheel-hint">Clique em um hexágono para rolar atributo</div>
+              </div>
+
+              <div class="hex-vitals-hud">
+                <div class="hex-vital-card">
+                  <div class="hex-vital-head">
+                    <span class="hex-vital-label">Pontos de Vida</span>
+                    <span class="mono small" style="color:#B9A7AA;">Machucado ${Math.floor(eff.pvMax / 2)}</span>
+                  </div>
+                  <div class="row" style="justify-content:space-between;">
+                    <span class="hex-vital-num">${npc.pv} <span class="small" style="color:#A99B9D;">/ ${eff.pvMax}</span></span>
+                    ${npc.pvTemp > 0 ? `<span class="badge badge-blue">+${npc.pvTemp} temp</span>` : ""}
+                  </div>
+                  <div class="hex-hp-track"><div class="hex-hp-fill ${hpClass}" style="width:${pct}%"></div></div>
+                  <div class="row" style="gap:4px;">
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="-10">-10</button>
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="-5">-5</button>
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="-1">-1</button>
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="1">+1</button>
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="5">+5</button>
+                    <button class="btn btn-secondary btn-xs" data-pv-adj="10">+10</button>
+                  </div>
+                </div>
+
+                <div class="hex-mini-grid">
+                  <div class="hex-vital-card">
+                    <div class="hex-vital-label">Defesa</div>
+                    <div class="hex-vital-num" style="margin-top:2px;">${eff.defesa}</div>
+                    <div class="small" style="color:#B9A7AA;">${eff.resistenciasDano ? `RD: ${esc(eff.resistenciasDano)}` : "Sem RD fixa"}</div>
+                    ${eff.vulnerabilidades ? `<div class="small" style="color:#FF5B6E;">Vuln: ${esc(eff.vulnerabilidades)}</div>` : ""}
+                  </div>
+                  <div class="hex-vital-card">
+                    <div class="hex-vital-label">PE / PD</div>
+                    <div class="hex-vital-num" style="margin-top:2px;">${npc.pe} <span class="small" style="color:#A99B9D;">/ ${npc.peMax}</span></div>
+                    <div class="row" style="gap:4px;margin-top:6px;">
+                      <button class="btn btn-secondary btn-xs" data-pe-adj="-3">-3</button>
+                      <button class="btn btn-secondary btn-xs" data-pe-adj="-1">-1</button>
+                      <button class="btn btn-secondary btn-xs" data-pe-adj="1">+1</button>
+                      <button class="btn btn-secondary btn-xs" data-pvtemp-adj="5">+5T</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Coluna Direita: Banners de Habilidades & Ataques -->
+            <div class="hex-right-col">
+              <div class="hex-section-kicker">
+                <span>Poderes, Habilidades &amp; Arsenal</span>
+                <span class="mono small" style="color:#A99B9D;">${eff.habilidades.length} hab · ${eff.ataques.length} atq</span>
+              </div>
+              <div class="hex-banner-stack">
+                ${renderHexBannerCards(npc, eff, { showActions: true })}
+              </div>
+
+              ${npc.aliadoInfo ? `
+                <div class="hex-vital-card" style="margin-top:4px;">
+                  <div class="row" style="justify-content:space-between;">
+                    <strong class="hex-vital-label">Como Aliado</strong>
+                    <button class="btn btn-secondary btn-xs" data-roll-ally="${esc(npc.nome)}">Testar Aliado em Perigo (1d6)</button>
+                  </div>
+                  <p class="small" style="color:#C9B9BB;margin-top:4px;">${esc(npc.aliadoInfo)}</p>
+                </div>
+              ` : ""}
+            </div>
+          </div>
+
+          <!-- Controles Táticos, Sentidos, Perícias, Condições & Notas -->
+          <div class="hex-sheet-details">
+            <div class="grid-3" style="gap:10px;">
               <div class="field">
-                <label class="field-label">Equipe</label>
+                <label class="field-label" style="color:#C9B9BB;">Equipe</label>
                 <select class="select" id="sel-npc-team">
                   ${state.equipes.map((t) => `<option value="${t.id}" ${npc.equipeId === t.id ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}
                   <option value="ameacas" ${npc.equipeId === "ameacas" ? "selected" : ""}>Ameaças / Fauna</option>
                 </select>
               </div>
               <div class="field">
-                <label class="field-label">Localização Atual</label>
+                <label class="field-label" style="color:#C9B9BB;">Localização Atual</label>
                 <select class="select" id="sel-npc-place">
                   ${state.lugares.map((l) => `<option value="${l.id}" ${npc.lugarId === l.id ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}
                 </select>
               </div>
               <div class="field">
-                <label class="field-label">Sobrevivência Hoje</label>
-                <div class="row" style="padding-top:4px;">
+                <label class="field-label" style="color:#C9B9BB;">Sobrevivência &amp; Duelo</label>
+                <div class="row" style="gap:6px;">
                   <button class="condition-chip ${npc.aguaHoje ? "active" : ""}" style="${npc.aguaHoje ? "background:var(--blue-bg);border-color:var(--blue-border);color:var(--blue-ink);" : ""}" id="btn-npc-agua">Água</button>
                   <button class="condition-chip ${npc.comidaHoje ? "active" : ""}" style="${npc.comidaHoje ? "background:var(--green-bg);border-color:var(--green-border);color:var(--green-ink);" : ""}" id="btn-npc-comida">Comida</button>
-                  ${npc.horaDoShowAtiva ? `<span class="mono small muted">Máscara PV ${npc.mascaraPv}/5</span>` : ""}
+                  ${npc.horaDoShowAtiva ? `<span class="mono small" style="color:#C9B9BB;">Máscara ${npc.mascaraPv}/5</span>` : ""}
+                  <input class="input small" id="inp-batalha-int" placeholder="Batalha de Intenções..." value="${esc(npc.batalhaIntencoesCom || "")}" style="flex:1;min-width:120px;" />
                 </div>
               </div>
             </div>
 
-            <!-- PV, PE e Defesa -->
-            <div class="grid-3" style="gap:10px;margin-bottom:14px;">
-              <div class="card" style="padding:10px 12px;background:var(--bg-canvas);">
-                <div class="row" style="justify-content:space-between;">
-                  <span class="small muted">Pontos de Vida</span>
-                  <span class="mono small muted">Machucado ${Math.floor(eff.pvMax / 2)}</span>
-                </div>
-                <div class="row" style="justify-content:space-between;margin:4px 0 6px;">
-                  <strong class="mono" style="font-size:20px;">${npc.pv} / ${eff.pvMax}</strong>
-                  ${npc.pvTemp > 0 ? `<span class="badge badge-blue">+${npc.pvTemp} temp</span>` : ""}
-                </div>
-                <div class="hp-bar-track" style="margin-bottom:8px;"><div class="hp-bar-fill ${hpClass}" style="width:${pct}%"></div></div>
-                <div class="row" style="gap:4px;">
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="-10">-10</button>
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="-5">-5</button>
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="-1">-1</button>
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="1">+1</button>
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="5">+5</button>
-                  <button class="btn btn-secondary btn-xs" data-pv-adj="10">+10</button>
-                </div>
-              </div>
-
-              <div class="card" style="padding:10px 12px;background:var(--bg-canvas);">
-                <div class="small muted">Defesa &amp; Resistências</div>
-                <div class="mono" style="font-size:20px;font-weight:600;margin:4px 0;">Defesa ${eff.defesa}</div>
-                <div class="small muted">${eff.resistenciasDano ? `RD: ${esc(eff.resistenciasDano)}` : "Sem RD fixa"}</div>
-                ${eff.vulnerabilidades ? `<div class="small" style="color:var(--red-ink);">Vulnerável: ${esc(eff.vulnerabilidades)}</div>` : ""}
-              </div>
-
-              <div class="card" style="padding:10px 12px;background:var(--bg-canvas);">
-                <div class="row" style="justify-content:space-between;">
-                  <span class="small muted">PE / PV Temporários</span>
-                  <span class="mono small muted">PE ${npc.pe}/${npc.peMax}</span>
-                </div>
-                <div class="row" style="gap:4px;margin-top:8px;">
-                  <button class="btn btn-secondary btn-xs" data-pe-adj="-3">-3 PE</button>
-                  <button class="btn btn-secondary btn-xs" data-pe-adj="-1">-1 PE</button>
-                  <button class="btn btn-secondary btn-xs" data-pe-adj="1">+1 PE</button>
-                  <button class="btn btn-secondary btn-xs" data-pvtemp-adj="5">+5 PV Temp</button>
-                </div>
-                <div class="field" style="margin-top:8px;">
-                  <input class="input small" id="inp-batalha-int" placeholder="Batalha de Intenções..." value="${esc(npc.batalhaIntencoesCom || "")}" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Atributos clicáveis -->
-            <div class="card-title" style="margin-bottom:8px;">Atributos (clique para rolar)</div>
-            <div class="attr-grid" style="margin-bottom:14px;">
-              ${["agi", "for", "int", "pre", "vig"].map((k) => `
-                <button class="attr-box" data-roll-op="${npc.atributos[k]}:0:${esc(npc.nome)} · ${k.toUpperCase()}:21">
-                  <div class="attr-name">${k.toUpperCase()}</div>
-                  <div class="attr-val">${npc.atributos[k]}</div>
-                </button>
-              `).join("")}
-            </div>
-
-            <!-- Sentidos, Resistências & Perícias -->
-            <div class="grid-2" style="gap:12px;margin-bottom:14px;">
+            <div class="grid-2" style="gap:14px;">
               <div>
-                <div class="small muted" style="margin-bottom:6px;">Sentidos &amp; Testes de Resistência</div>
+                <div class="hex-vital-label" style="margin-bottom:8px;">Sentidos &amp; Testes de Resistência</div>
                 <div class="row" style="gap:6px;">
                   ${[...eff.sentidos, ...eff.resistenciasTestes].map((s) => `
                     <button class="roll-pill" data-roll-op="${s.dice}:${s.bonus}:${esc(npc.nome)} · ${esc(s.nome)}:21">
@@ -1434,84 +1733,33 @@
                 </div>
               </div>
               <div>
-                <div class="small muted" style="margin-bottom:6px;">Perícias</div>
+                <div class="hex-vital-label" style="margin-bottom:8px;">Perícias</div>
                 <div class="row" style="gap:6px;">
                   ${eff.pericias.length ? eff.pericias.map((p) => `
                     <button class="roll-pill" data-roll-op="${p.dice}:${p.bonus}:${esc(npc.nome)} · ${esc(p.nome)}:21">
                       <span>${esc(p.nome)}</span>
                       <span class="mono">${p.dice}d20${p.bonus >= 0 ? "+" + p.bonus : p.bonus}</span>
                     </button>
-                  `).join("") : `<span class="small muted">Sem perícias listadas.</span>`}
+                  `).join("") : `<span class="small" style="color:#9E8C8E;">Sem perícias listadas.</span>`}
                 </div>
               </div>
             </div>
 
-            <!-- Ataques e Rituais -->
-            <div class="card-title" style="margin-bottom:8px;">Ações, Ataques &amp; Rituais</div>
-            <div class="stack" style="gap:8px;margin-bottom:14px;">
-              ${eff.ataques.map((atk, idx) => {
-                const totalAtkBonus = atk.bonus + eff.atkBonusExtra;
-                const hasRoll = atk.dice > 0 || atk.bonus > 0;
-                return `
-                  <div class="attack-row">
-                    <div>
-                      <div class="row" style="gap:6px;">
-                        <strong>${esc(atk.nome)}</strong>
-                        <span class="badge">${esc(atk.alcance)}</span>
-                        ${atk.critMin <= 20 ? `<span class="mono small muted">Crítico ${atk.critMin}/x${atk.critMult}</span>` : ""}
-                      </div>
-                      <div class="small muted" style="margin-top:2px;">
-                        <span class="mono">${hasRoll ? `${atk.dice}d20+${totalAtkBonus} · ` : ""}${esc(atk.dano)} ${esc(atk.tipo)}</span>
-                        ${atk.extra ? ` · ${esc(atk.extra)}` : ""}
-                      </div>
-                    </div>
-                    <div class="row" style="gap:6px;flex-shrink:0;">
-                      ${hasRoll ? `
-                        <button class="btn btn-primary btn-xs" data-roll-op="${atk.dice}:${totalAtkBonus}:${esc(npc.nome)} · Ataque ${esc(atk.nome)}:${atk.critMin || 20}">Ataque</button>
-                      ` : ""}
-                      <button class="btn btn-secondary btn-xs" data-roll-dmg="${idx}:0">Dano</button>
-                      ${atk.critMin <= 20 ? `<button class="btn btn-danger-soft btn-xs" data-roll-dmg="${idx}:1">Crítico</button>` : ""}
-                    </div>
-                  </div>
-                `;
-              }).join("")}
-            </div>
-
-            <!-- Habilidades -->
-            <div class="card-title" style="margin-bottom:8px;">Habilidades, Rituais &amp; Poderes</div>
-            <div class="stack" style="gap:6px;margin-bottom:14px;">
-              ${eff.habilidades.map((h) => `
-                <div style="border-bottom:1px solid var(--border);padding-bottom:6px;">
-                  <span class="badge ${h.tipo === "Intenção" ? "badge-red" : h.tipo === "Reação" ? "badge-blue" : ""}">${esc(h.tipo)}</span>
-                  <strong style="margin-left:6px;">${esc(h.nome)}</strong>
-                  <p class="small muted" style="margin-top:2px;">${esc(h.desc)}</p>
-                </div>
-              `).join("")}
-              ${npc.aliadoInfo ? `
-                <div class="card" style="background:var(--bg-canvas);padding:10px;">
-                  <div class="row" style="justify-content:space-between;">
-                    <strong class="small">Como Aliado</strong>
-                    <button class="btn btn-secondary btn-xs" data-roll-ally="${esc(npc.nome)}">Testar Aliado em Perigo (1d6)</button>
-                  </div>
-                  <p class="small muted" style="margin-top:4px;">${esc(npc.aliadoInfo)}</p>
-                </div>
-              ` : ""}
-            </div>
-
-            <!-- Condições & Notas -->
-            <div class="card-title" style="margin-bottom:6px;">Condições Ativas</div>
-            <div class="row" style="gap:6px;margin-bottom:12px;">
-              ${CONDICOES_LISTA.map((c) => `
-                <button class="condition-chip ${npc.condicoes.includes(c) ? "active" : ""}" data-toggle-cond="${c}">${esc(c)}</button>
-              `).join("")}
+            <div>
+              <div class="hex-vital-label" style="margin-bottom:8px;">Condições Ativas</div>
+              <div class="row" style="gap:6px;">
+                ${CONDICOES_LISTA.map((c) => `
+                  <button class="condition-chip ${npc.condicoes.includes(c) ? "active" : ""}" data-toggle-cond="${c}">${esc(c)}</button>
+                `).join("")}
+              </div>
             </div>
 
             <div class="field">
-              <label class="field-label">Notas do Mestre para ${esc(npc.nome)}</label>
+              <label class="field-label" style="color:#C9B9BB;">Notas do Mestre para ${esc(npc.nome)}</label>
               <textarea class="textarea" id="txt-npc-notes" rows="2" placeholder="Anotações de cena, segredos, pistas ou alvos memorizados...">${esc(npc.notas || "")}</textarea>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     `;
   }
@@ -2334,6 +2582,10 @@
   // ==================== MAIN RENDER & EVENT BINDING ====================
   function renderMain() {
     const main = document.getElementById("main-content");
+    const viewChanged = ui.lastRenderedView !== ui.view;
+    ui.lastRenderedView = ui.view;
+    if (ui.view !== "fichas") ui.lastRenderedNpcId = null;
+
     if (ui.view === "eventos") main.innerHTML = renderEventosView();
     else if (ui.view === "grupos") main.innerHTML = renderGruposView();
     else if (ui.view === "fichas") main.innerHTML = renderFichasView();
@@ -2341,6 +2593,12 @@
     else if (ui.view === "combate") main.innerHTML = renderCombateView();
     else if (ui.view === "grimorio") main.innerHTML = renderGrimorioView();
     else if (ui.view === "livros") main.innerHTML = renderLivrosView();
+
+    if (viewChanged) {
+      main.classList.remove("hex-view-enter");
+      void main.offsetWidth;
+      main.classList.add("hex-view-enter");
+    }
     bindViewEvents();
   }
 
@@ -2355,9 +2613,9 @@
 
   function bindViewEvents() {
     if (ui.view === "livros") bindLivrosViewEvents();
-    // Generic roll buttons across views
+    // Generic roll buttons across views (including SVG attribute nodes)
     document.querySelectorAll("[data-roll-op]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      const triggerRoll = () => {
         const [dice, bonus, label, critMin] = btn.dataset.rollOp.split(":");
         const npc = ui.view === "fichas" ? getNpc(ui.selectedNpcId) : null;
         const eff = npc ? getEffectiveSheet(npc) : null;
@@ -2369,7 +2627,16 @@
           eff ? eff.desertorMalus : 0,
           eff ? eff.isDesertor : false
         );
-      });
+      };
+      btn.addEventListener("click", triggerRoll);
+      if (btn.tagName.toLowerCase() === "g") {
+        btn.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            triggerRoll();
+          }
+        });
+      }
     });
 
     document.querySelectorAll("[data-open-npc]").forEach((btn) => {
@@ -2683,6 +2950,7 @@
       const eff = getEffectiveSheet(npc);
 
       document.getElementById("btn-open-new-npc")?.addEventListener("click", openNewNpcModal);
+      document.getElementById("btn-open-showcase")?.addEventListener("click", () => openHexShowcaseModal(npc));
       document.getElementById("npc-search")?.addEventListener("input", (e) => {
         ui.npcFilterSearch = e.target.value;
         renderMain();
