@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#5E0612" />
+      <stop offset="100%" stop-color="#080405" />
+    </radialGradient>
+    <linearGradient id="bloodEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF243D" />
+      <stop offset="100%" stop-color="#A8081B" />
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bgGlow)" stroke="#8F0A1B" stroke-width="2" />
+
+  <!-- Coroa de Espinhos hexagonal (6 pontas) -->
+  <polygon
+    points="32,6 39.5,19 54.5,19 47,32 54.5,45 39.5,45 32,58 24.5,45 9.5,45 17,32 9.5,19 24.5,19"
+    fill="url(#bloodEdge)"
+    stroke="#FF4D62"
+    stroke-width="1.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Hexágono interno escuro -->
+  <polygon
+    points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5"
+    fill="#0C0507"
+    stroke="#FF3950"
+    stroke-width="1.8"
+    stroke-linejoin="round"
+  />
+
+  <!-- Núcleo / Olho rubro -->
+  <circle cx="32" cy="32" r="5.5" fill="#FF243D" />
+  <circle cx="32" cy="32" r="2.2" fill="#FFE4E6" />
+</svg>
